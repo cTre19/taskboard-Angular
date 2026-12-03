@@ -1,0 +1,79 @@
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-icon" aria-hidden="true">✓</span><div><strong>Taskboard</strong><small>YOUR WORKSPACE</small></div></div>
+    <div class="nav-label">WORKSPACE</div>
+    <button class="nav-item" [class.selected]="scope() === 'all'" [attr.aria-current]="scope() === 'all' ? 'page' : null" (click)="select('all')"><span class="nav-icon">▤</span><span class="nav-title">All tasks</span><span class="count">{{ board().tasks.length }}</span></button>
+    <div id="inbox-drop" cdkDropList [cdkDropListSortingDisabled]="true" class="folder-drop" (cdkDropListDropped)="drop($event, null)">
+      <button class="nav-item" [class.selected]="scope() === 'inbox'" [attr.aria-current]="scope() === 'inbox' ? 'page' : null" (click)="select('inbox')"><span class="nav-icon">▣</span><span class="nav-title">Inbox</span><span class="count">{{ count(null) }}</span></button>
+    </div>
+    <div class="nav-label project-label"><span>PROJECTS</span><button class="icon-button" title="New project" aria-label="New project" (click)="openProject()" [disabled]="!canWrite()">＋</button></div>
+    @for (project of board().projects; track project.id) {
+      <div cdkDropList [id]="'project-' + project.id" [cdkDropListSortingDisabled]="true" class="folder-drop" (cdkDropListDropped)="drop($event, project.id)">
+        <button class="nav-item" [class.selected]="scope() === project.id" [attr.aria-current]="scope() === project.id ? 'page' : null" (click)="select(project.id)"><svg class="folder-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg><span class="nav-title">{{ project.name }}</span><span class="count">{{ count(project.id) }}</span></button>
+      </div>
+    } @empty { <p class="hint sidebar-hint">Create a project to organize related tasks.</p> }
+    <button class="new-project" [disabled]="!canWrite()" (click)="openProject()">＋ New project</button>
+    <div class="sidebar-footer"><div class="hint"><span class="status-dot" [class.connected]="online() && reachable()"></span>{{ online() && reachable() ? 'Connected' : 'Read-only / offline' }}</div>@if (installPrompt()) { <button class="secondary install" (click)="install()">Install app</button> }<span class="hint desktop-hint">Drag a task by its handle onto a folder.</span></div>
+  </aside>
+  <main class="main">
+    <header class="topbar"><span class="breadcrumb">Workspace <span>/</span> {{ heading() }}</span><button class="icon-button" title="Refresh board" aria-label="Refresh board" (click)="refresh()" [disabled]="busy()">↻</button></header>
+    @if (!online() || (!reachable() && !loading())) { <div class="banner" role="status">Offline or server unavailable. Cached tasks are read-only. <button (click)="refresh()" [disabled]="busy()">Retry</button></div> }
+    @if (error()) { <div class="banner error" role="alert">{{ error() }} <button (click)="error.set('')" aria-label="Dismiss message">×</button></div> }
+    <section class="page-header"><div><p class="eyebrow">TASK MANAGEMENT</p><h1>{{ heading() }}</h1><p class="subtitle">@if (scope() === 'inbox') { Tasks without a project. } @else if (selectedProject()) { Keep your project organized. } @else { Organize your day, one task at a time. }</p></div><button class="primary" [disabled]="!canWrite()" (click)="openTask()">＋ Add task</button></section>
+    @if (selectedProject(); as p) { <div class="project-actions"><button class="secondary" [disabled]="!canWrite()" (click)="openProject(p)">Rename project</button><button class="secondary danger-text" [disabled]="!canWrite()" (click)="deleteProject(p)">Delete project</button></div> }
+    <section class="stats" aria-label="Task progress"><div><span class="stat-label">TOTAL TASKS</span><strong>{{ scoped().length }}</strong></div><div><span class="stat-label">IN PROGRESS</span><strong>{{ scoped().length - completedCount() }}</strong></div><div><span class="stat-label">COMPLETED</span><strong class="green">{{ completedCount() }}</strong></div><div class="progress-card"><span class="stat-label">PROGRESS <span>{{ progress() }}%</span></span><div class="progress-track" role="progressbar" [attr.aria-valuenow]="progress()" aria-valuemin="0" aria-valuemax="100" aria-label="Completed tasks"><div [style.width.%]="progress()"></div></div></div></section>
+    <div class="toolbar"><div class="filters" aria-label="Filter tasks"><button [class.active]="filter() === 'all'" [attr.aria-pressed]="filter() === 'all'" (click)="filter.set('all')">All</button><button [class.active]="filter() === 'active'" [attr.aria-pressed]="filter() === 'active'" (click)="filter.set('active')">Active</button><button [class.active]="filter() === 'completed'" [attr.aria-pressed]="filter() === 'completed'" (click)="filter.set('completed')">Completed</button></div><label class="search"><span aria-hidden="true">⌕</span><input type="search" placeholder="Search tasks…" aria-label="Search tasks" [ngModel]="search()" (ngModelChange)="search.set($event)"></label></div>
+    @if (loading()) { <p class="hint" role="status">Loading your board…</p> }
+    <div cdkDropList id="task-list" [cdkDropListConnectedTo]="dropTargets()" [cdkDropListSortingDisabled]="true" class="task-list">
+<ng-template #taskRow let-task>
+  <article class="task-card" cdkDrag [cdkDragData]="task" [cdkDragDisabled]="!canWrite()">
+    <div class="task" [class.done]="task.completed">
+    <button class="drag-handle" cdkDragHandle aria-label="Drag task to project folder" title="Drag to a project">⠿</button>
+    <button class="check" role="checkbox" [attr.aria-checked]="task.completed" [attr.aria-label]="(task.completed ? 'Reopen ' : 'Complete ') + task.title" [disabled]="!canWrite()" (click)="toggle(task)">{{ task.completed ? '✓' : '' }}</button>
+    <div class="task-info"><span class="task-title">{{ task.title }}</span>@if (task.notes) { <span class="task-notes">{{ task.notes }}</span> }
+      <button class="subtask-summary" [attr.aria-expanded]="expanded().has(task.id)" [attr.aria-controls]="'subtasks-' + task.id" (click)="toggleExpanded(task.id)"><span aria-hidden="true">{{ expanded().has(task.id) ? '▾' : '▸' }}</span> {{ task.subtasks.length ? subtaskCount(task) + '/' + task.subtasks.length + ' subtasks' : 'Subtasks' }}</button>
+    </div>
+    <span class="project-tag" title="{{ projectName(task.projectId) }}">{{ projectName(task.projectId) }}</span>
+    <div class="task-options"><button class="icon-button dots" [disabled]="!canWrite()" [attr.aria-label]="'Options for ' + task.title" [attr.aria-expanded]="menu() === task.id" (click)="menu.set(menu() === task.id ? null : task.id)">⋯</button>
+      @if (menu() === task.id) { <div class="options-panel"><button (click)="openTask(task)">Edit task</button><button (click)="openSubtask(task)" [disabled]="task.subtasks.length >= 200">Add subtask</button><button (click)="toggle(task)">{{ task.completed ? 'Mark active' : 'Mark complete' }}</button><div class="menu-label">MOVE TO</div><button [disabled]="task.projectId === null" (click)="move(task, null)">Inbox @if (task.projectId === null) { ✓ }</button>@for (p of board().projects; track p.id) { <button [disabled]="task.projectId === p.id" (click)="move(task, p.id)">{{ p.name }} @if (task.projectId === p.id) { ✓ }</button> }<div class="menu-line"></div><button class="danger-text" (click)="deleteTask(task)">Delete task</button></div> }
+    </div>
+    </div>
+    @if (expanded().has(task.id)) {
+      <section class="subtasks" [id]="'subtasks-' + task.id" [attr.aria-label]="'Subtasks of ' + task.title">
+        @for (sub of task.subtasks; track sub.id) {
+          <div class="subtask-row" [class.subtask-done]="sub.completed">
+            <button class="check" role="checkbox" [attr.aria-checked]="sub.completed" [attr.aria-label]="(sub.completed ? 'Reopen subtask ' : 'Complete subtask ') + sub.title" [disabled]="!canWrite()" (click)="toggleSubtask(task, sub)">{{ sub.completed ? '✓' : '' }}</button>
+            <span class="subtask-title">{{ sub.title }}</span>
+            <button class="icon-button subtask-action" title="Edit subtask" [attr.aria-label]="'Edit subtask ' + sub.title" [disabled]="!canWrite()" (click)="openSubtask(task, sub)">✎</button>
+            <button class="icon-button subtask-action danger-text" title="Delete subtask" [attr.aria-label]="'Delete subtask ' + sub.title" [disabled]="!canWrite()" (click)="deleteSubtask(task, sub)">×</button>
+          </div>
+        } @empty { <p class="hint">Break this task into smaller steps.</p> }
+        <button class="add-subtask" [disabled]="!canWrite() || task.subtasks.length >= 200" (click)="openSubtask(task)">＋ Add subtask</button>
+        @if (task.subtasks.length >= 200) { <p class="hint">Maximum of 200 subtasks reached.</p> }
+      </section>
+    }
+  </article>
+</ng-template>
+      @if (activeTasks().length) { <div class="section-label">TO DO <span>{{ activeTasks().length }}</span></div> }
+      @for (task of activeTasks(); track task.id) { <ng-container [ngTemplateOutlet]="taskRow" [ngTemplateOutletContext]="{$implicit: task}"></ng-container> }
+      @if (doneTasks().length) { <div class="section-label completed-label">COMPLETED <span>{{ doneTasks().length }}</span></div> }
+      @for (task of doneTasks(); track task.id) { <ng-container [ngTemplateOutlet]="taskRow" [ngTemplateOutletContext]="{$implicit: task}"></ng-container> }
+      @if (!visible().length && !loading()) { <div class="empty"><div class="empty-icon">✓</div><h2>{{ scoped().length ? 'No matching tasks' : 'Nothing here yet' }}</h2><p>{{ scoped().length ? 'Try another filter or search.' : 'Add a task to get started.' }}</p>@if (!scoped().length) { <button class="secondary" [disabled]="!canWrite()" (click)="openTask()">＋ Add a task</button> }</div> }
+    </div>
+    <p class="hint bottom-hint">Completed tasks stay here until you explicitly delete them.</p>
+  </main>
+</div>
+
+@if (editor; as e) {
+  <div class="overlay" (click)="!busy() && (editor = null)">
+    <section class="editor" role="dialog" cdkTrapFocus [cdkTrapFocusAutoCapture]="true" aria-modal="true" aria-labelledby="editor-heading" (click)="$event.stopPropagation()">
+      <div class="editor-heading"><h2 id="editor-heading">{{ e.id === null ? 'New' : 'Edit' }} {{ e.kind }}</h2><button class="icon-button" aria-label="Close editor" [disabled]="busy()" (click)="editor = null">×</button></div>
+      @if (error()) { <p class="banner error" role="alert">{{ error() }}</p> }
+      <form (ngSubmit)="saveEditor()">
+        <label>{{ e.kind === 'project' ? 'Project name' : e.kind === 'subtask' ? 'Subtask title' : 'Task title' }}<input cdkFocusInitial name="title" [(ngModel)]="e.title" required [maxlength]="e.kind === 'project' ? 100 : 240" [placeholder]="e.kind === 'project' ? 'e.g. Personal' : 'What needs to be done?'" [disabled]="busy()"></label>
+        @if (e.kind === 'task') { <label>Notes (optional)<textarea name="notes" [(ngModel)]="e.notes" maxlength="2000" rows="4" [disabled]="busy()" placeholder="Add details…"></textarea></label>@if (e.id === null) { <label>Project<select name="project" [(ngModel)]="e.projectId" [disabled]="busy()"><option [ngValue]="null">Inbox (no project)</option>@for (p of board().projects; track p.id) { <option [ngValue]="p.id">{{ p.name }}</option> }</select></label> } }
+        <div class="editor-actions"><button type="button" class="secondary" [disabled]="busy()" (click)="editor = null">Cancel</button><button class="primary" type="submit" [disabled]="!canWrite() || !e.title.trim()">{{ busy() ? 'Saving…' : 'Save ' + e.kind }}</button></div>
+      </form>
+    </section>
+  </div>
+}

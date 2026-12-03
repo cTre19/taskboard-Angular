@@ -1,0 +1,25 @@
+# Angular
+frontend/node_modules/
+frontend/.angular/
+frontend/dist/
+
+# Spring Boot
+backend/target/
+backend/data/
+
+# IDE configuration
+.idea/
+.vscode/
+*.iml
+
+# Environment variables and credentials
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+
+# Operating system files
+.DS_Store
+Thumbs.db

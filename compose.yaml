@@ -1,0 +1,35 @@
+services:
+  mongodb:
+    build: ./mongo
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: taskboard-admin
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:-admin-local-only}
+      MONGO_INITDB_DATABASE: taskboard
+      TASKBOARD_DB_USER: taskboard
+      TASKBOARD_DB_PASSWORD: ${TASKBOARD_DB_PASSWORD:-taskboard-local}
+    volumes:
+      - taskboard-mongo-data:/data/db
+    healthcheck:
+      test: ["CMD-SHELL", "test \"$$(cat /proc/1/comm)\" = mongod && mongosh --quiet --host 127.0.0.1 --authenticationDatabase taskboard -u taskboard -p \"$$TASKBOARD_DB_PASSWORD\" taskboard --eval 'db.runCommand({ping:1}).ok' | grep -qx 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 15s
+    restart: unless-stopped
+  backend:
+    build: ./backend
+    environment:
+      MONGODB_URI: mongodb://taskboard:${TASKBOARD_DB_PASSWORD:-taskboard-local}@mongodb:27017/taskboard?authSource=taskboard
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    restart: unless-stopped
+  frontend:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:8081:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+volumes:
+  taskboard-mongo-data:

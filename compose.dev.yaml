@@ -1,0 +1,5 @@
+# Opt-in MongoDB port for running Spring Boot directly on the host.
+services:
+  mongodb:
+    ports:
+      - "127.0.0.1:27017:27017"
