@@ -1,0 +1,396 @@
+
+:host {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+/* ==============================
+   Task card
+   ============================== */
+
+.task-card {
+  margin-bottom: 9px;
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--surface);
+}
+
+.task-card:focus-within {
+  border-color: var(--accent);
+}
+
+.task {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 76px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--surface);
+  padding: 14px 13px;
+  margin-bottom: 9px;
+}
+
+.task:focus-within {
+  border-color: var(--accent);
+}
+
+.task-card .task {
+  margin-bottom: 0;
+  border: 0;
+  background: transparent;
+}
+
+/* ==============================
+   Drag handle
+   ============================== */
+
+.drag-handle {
+  background: transparent;
+  color: var(--muted);
+  font-size: 22px;
+  flex: none;
+  padding: 3px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.drag-handle:active {
+  cursor: grabbing;
+}
+
+/* ==============================
+   Completion checkbox
+   ============================== */
+
+.check {
+  width: 23px;
+  height: 23px;
+  flex: none;
+  border: 1.5px solid var(--muted);
+  background: transparent;
+  border-radius: 7px;
+  font-size: 16px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
+.check:hover:not(:disabled) {
+  border-color: var(--green);
+}
+
+.done .check {
+  background: var(--green);
+  border-color: var(--green);
+  color: var(--bg);
+}
+
+/* ==============================
+   Task information
+   ============================== */
+
+.task-info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.task-title {
+  font-size: 14px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.task-notes {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.done .task-title,
+.done .task-notes {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+
+/* ==============================
+   Project tag
+   ============================== */
+
+.project-tag {
+  max-width: 135px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--soft);
+  color: var(--muted);
+  padding: 5px 9px;
+  border-radius: 6px;
+  flex-shrink: 1;
+}
+
+/* ==============================
+   Icon buttons
+   ============================== */
+
+.icon-button {
+  width: 34px;
+  height: 34px;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 21px;
+  line-height: 1;
+}
+
+.icon-button:hover {
+  background: var(--soft);
+}
+
+.dots {
+  font-size: 23px;
+}
+
+/* ==============================
+   Task options menu
+   ============================== */
+
+.task-options {
+  position: relative;
+  flex: none;
+}
+
+.options-panel {
+  position: absolute;
+  right: 0;
+  top: 37px;
+  z-index: 20;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  width: 210px;
+  padding: 6px;
+  border-radius: 10px;
+  max-height: 310px;
+  overflow-y: auto;
+}
+
+.options-panel button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border-radius: 6px;
+  padding: 9px 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.options-panel button:hover:not(:disabled) {
+  background: var(--soft);
+}
+
+.menu-label {
+  font-size: 10px;
+  color: var(--muted);
+  font-weight: 750;
+  letter-spacing: 1px;
+  padding: 10px 10px 4px;
+}
+
+.menu-line {
+  border-top: 1px solid var(--border);
+  margin: 5px;
+}
+
+.danger-text {
+  color: var(--danger);
+}
+
+/* ==============================
+   Subtask summary
+   ============================== */
+
+.subtask-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  max-width: 100%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  padding: 3px 0;
+  text-align: left;
+}
+
+.subtask-summary:hover {
+  color: var(--accent);
+}
+
+/* ==============================
+   Subtask checklist
+   ============================== */
+
+.subtasks {
+  margin: 0 14px 12px 50px;
+  border-left: 2px solid var(--border);
+  padding: 0 0 0 14px;
+  display: grid;
+  gap: 4px;
+}
+
+.subtask-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+}
+
+.subtask-row .check {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  font-size: 13px;
+}
+
+.subtask-title {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+.subtask-done .check {
+  background: var(--green);
+  border-color: var(--green);
+  color: var(--bg);
+}
+
+.subtask-done .subtask-title {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.subtask-action {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  font-size: 17px;
+}
+
+.add-subtask {
+  justify-self: start;
+  padding: 8px 0;
+  color: var(--accent);
+  background: transparent;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+/* ==============================
+   Angular CDK drag and drop
+   ============================== */
+
+.cdk-drag-preview {
+  box-shadow: var(--shadow);
+  border-color: var(--accent);
+}
+
+.cdk-drag-placeholder {
+  opacity: 0.22;
+}
+
+.cdk-drag-animating {
+  transition: transform 180ms ease;
+}
+
+/* ==============================
+   Mobile responsive styles
+   ============================== */
+
+@media (max-width: 650px) {
+  .task {
+    gap: 8px;
+    padding: 12px 8px;
+    min-height: 70px;
+  }
+
+  .task-title {
+    font-size: 14px;
+  }
+
+  .task-notes {
+    font-size: 12px;
+  }
+
+  .project-tag {
+    max-width: 80px;
+    font-size: 10px;
+    padding: 4px 6px;
+  }
+
+  .drag-handle {
+    font-size: 19px;
+    padding: 1px;
+  }
+
+  .dots {
+    width: 29px;
+  }
+
+  .check {
+    width: 22px;
+    height: 22px;
+  }
+
+  .options-panel {
+    max-height: 240px;
+  }
+}
+
+@media (max-width: 600px) {
+  .subtasks {
+    margin-left: 25px;
+    padding-left: 10px;
+  }
+
+  .subtask-row {
+    gap: 7px;
+  }
+
+  .subtask-action {
+    width: 36px;
+    height: 36px;
+  }
+}
+
+/* ==============================
+   Accessibility
+   ============================== */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+  }
+}

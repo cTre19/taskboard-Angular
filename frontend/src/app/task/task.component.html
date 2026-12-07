@@ -1,0 +1,151 @@
+
+<article class="task-card"
+         cdkDrag
+         [cdkDragData]="task()"
+         [cdkDragDisabled]="!canWrite()">
+
+  <div class="task" [class.done]="task().completed">
+
+    <button class="drag-handle" cdkDragHandle>
+      ⠿
+    </button>
+
+    <button class="check"
+            role="checkbox"
+            [attr.aria-checked]="task().completed"
+            [disabled]="!canWrite()"
+            (click)="toggleCompleted.emit()">
+      {{ task().completed ? '✓' : '' }}
+    </button>
+
+    <div class="task-info">
+
+      <span class="task-title">
+        {{ task().title }}
+      </span>
+
+      @if (task().notes) {
+        <span class="task-notes">
+          {{ task().notes }}
+        </span>
+      }
+
+      <button class="subtask-summary"
+              [attr.aria-expanded]="expanded()"
+              (click)="toggleExpanded.emit()">
+
+        {{ expanded() ? '▾' : '▸' }}
+
+        {{ completedSubtasks() }}/{{ task().subtasks.length }}
+        subtasks
+
+      </button>
+
+    </div>
+
+    <span class="project-tag">
+      {{ projectName() }}
+    </span>
+
+    <div class="task-options">
+
+      <button class="icon-button dots"
+              [disabled]="!canWrite()"
+              (click)="toggleMenu.emit()">
+        ⋯
+      </button>
+
+      @if (menuOpen()) {
+
+        <div class="options-panel">
+
+          <button (click)="editTask.emit()">
+            Edit task
+          </button>
+
+          <button (click)="editSubtask.emit(undefined)"
+                  [disabled]="task().subtasks.length >= 200">
+            Add subtask
+          </button>
+
+          <button (click)="toggleCompleted.emit()">
+            {{ task().completed ? 'Mark active' : 'Mark complete' }}
+          </button>
+
+          <div class="menu-label">MOVE TO</div>
+
+          <button [disabled]="task().projectId === null"
+                  (click)="moveTask.emit(null)">
+            Inbox
+          </button>
+
+          @for (p of projects(); track p.id) {
+
+            <button [disabled]="task().projectId === p.id"
+                    (click)="moveTask.emit(p.id)">
+              {{ p.name }}
+            </button>
+
+          }
+
+          <div class="menu-line"></div>
+
+          <button class="danger-text"
+                  (click)="deleteTask.emit()">
+            Delete task
+          </button>
+
+        </div>
+
+      }
+
+    </div>
+
+  </div>
+
+  @if (expanded()) {
+
+    <section class="subtasks">
+
+      @for (sub of task().subtasks; track sub.id) {
+
+        <div class="subtask-row"
+             [class.subtask-done]="sub.completed">
+
+          <button class="check"
+                  [disabled]="!canWrite()"
+                  (click)="toggleSubtask.emit(sub)">
+            {{ sub.completed ? '✓' : '' }}
+          </button>
+
+          <span class="subtask-title">
+            {{ sub.title }}
+          </span>
+
+          <button class="icon-button subtask-action"
+                  [disabled]="!canWrite()"
+                  (click)="editSubtask.emit(sub)">
+            ✎
+          </button>
+
+          <button class="icon-button subtask-action danger-text"
+                  [disabled]="!canWrite()"
+                  (click)="deleteSubtask.emit(sub)">
+            ×
+          </button>
+
+        </div>
+
+      }
+
+      <button class="add-subtask"
+              [disabled]="!canWrite() || task().subtasks.length >= 200"
+              (click)="editSubtask.emit(undefined)">
+        ＋ Add subtask
+      </button>
+
+    </section>
+
+  }
+
+</article>
