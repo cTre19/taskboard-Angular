@@ -7,6 +7,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Observable, firstValueFrom, timeout } from 'rxjs';
 import { BoardApi, Board, Project, Task, Subtask } from './board-api';
 import { TaskComponent } from './task/task.component';
+import { ThemeService } from './services/theme';
 
 type Scope = string;
 type Filter = 'all' | 'active' | 'completed';
@@ -74,6 +75,7 @@ export class AppComponent implements OnInit {
   readonly activeTasks = computed(() => this.visible().filter(t => !t.completed));
   readonly doneTasks = computed(() => this.visible().filter(t => t.completed));
   readonly dropTargets = computed(() => ['inbox-drop', ...this.board().projects.map(p => `project-${p.id}`)]);
+  readonly themeService = inject(ThemeService);
   editor: Editor | null = null;
 
   ngOnInit() {

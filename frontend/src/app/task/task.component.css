@@ -44,6 +44,23 @@
   background: transparent;
 }
 
+.task-checkbox {
+    accent-color: var(--primary);
+}
+
+.task-card:hover {
+    border-color: var(--primary);
+}
+
+.task-card.cdk-drag-preview {
+    border: 1px solid var(--primary);
+    box-shadow: 0 4px 16px rgba(var(--primary-rgb), 0.15);
+}
+
+.task-card.completed {
+    opacity: 0.65;
+}
+
 /* ==============================
    Drag handle
    ============================== */

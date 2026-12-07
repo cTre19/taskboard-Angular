@@ -29,10 +29,26 @@
           }}</span></button>
     </div>
     } @empty {
-       <p class="hint sidebar-hint">Create a project to organize related tasks.</p> 
-      }
+    <p class="hint sidebar-hint">Create a project to organize related tasks.</p>
+    }
     <button class="new-project" [disabled]="!canWrite()" (click)="openProject()">＋ New project</button>
     <div class="sidebar-footer">
+      <div class="theme-switcher">
+        <button title="Light mode" aria-label="Light mode" [class.active]="themeService.theme() === 'light'"
+          (click)="themeService.setTheme('light')">
+          ☀
+        </button>
+
+        <button title="Dark mode" aria-label="Dark mode" [class.active]="themeService.theme() === 'dark'"
+          (click)="themeService.setTheme('dark')">
+          ☾
+        </button>
+
+        <button title="System theme" aria-label="System theme" [class.active]="themeService.theme() === 'system'"
+          (click)="themeService.setTheme('system')">
+          ▣
+        </button>
+      </div>
       <div class="hint"><span class="status-dot" [class.connected]="online() && reachable()"></span>{{ online() &&
         reachable() ? 'Connected' : 'Read-only / offline' }}</div>@if (installPrompt()) { <button
         class="secondary install" (click)="install()">Install app</button> }<span class="hint desktop-hint">Drag a task
@@ -44,13 +60,13 @@
         class="icon-button" title="Refresh board" aria-label="Refresh board" (click)="refresh()"
         [disabled]="busy()">↻</button></header>
     @if (!online() || (!reachable() && !loading())) {
-      <div class="banner" role="status">Offline or server unavailable.
-      Cached tasks are read-only. <button (click)="refresh()" [disabled]="busy()">Retry</button></div> 
+    <div class="banner" role="status">Offline or server unavailable.
+      Cached tasks are read-only. <button (click)="refresh()" [disabled]="busy()">Retry</button></div>
     }
-    @if (error()) { 
-      <div class="banner error" role="alert">{{ error() }} <button (click)="error.set('')"
-        aria-label="Dismiss message">×</button></div> 
-      }
+    @if (error()) {
+    <div class="banner error" role="alert">{{ error() }} <button (click)="error.set('')"
+        aria-label="Dismiss message">×</button></div>
+    }
     <section class="page-header">
       <div>
         <p class="eyebrow">TASK MANAGEMENT</p>
