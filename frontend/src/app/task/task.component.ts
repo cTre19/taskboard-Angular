@@ -1,6 +1,9 @@
 import { Component, computed, input, output } from '@angular/core';
 import { DragDropModule } from '@angular/cdk/drag-drop';
-import { Task, Project, Subtask } from '../board-api';
+
+import { Task } from '../models/task.model';
+import { Project } from '../models/project.model';
+import { Subtask } from '../models/subtask.model';
 
 @Component({
   selector: 'app-task',
@@ -11,37 +14,38 @@ import { Task, Project, Subtask } from '../board-api';
 })
 export class TaskComponent {
 
-  // Inputs from parent
-  task = input.required<Task>();
-  projects = input.required<Project[]>();
-  canWrite = input(true);
-  expanded = input(false);
-  menuOpen = input(false);
+  // Inputs
+  readonly task = input.required<Task>();
+  readonly projects = input.required<Project[]>();
+  readonly canWrite = input(true);
+  readonly expanded = input(false);
+  readonly menuOpen = input(false);
 
   // Task events
-  toggleCompleted = output<void>();
-  editTask = output<void>();
-  deleteTask = output<void>();
-  moveTask = output<string | null>();
+  readonly toggleCompleted = output<void>();
+  readonly editTask = output<void>();
+  readonly deleteTask = output<void>();
+  readonly moveTask = output<string>();
 
   // UI events
-  toggleMenu = output<void>();
-  toggleExpanded = output<void>();
+  readonly toggleMenu = output<void>();
+  readonly toggleExpanded = output<void>();
 
   // Subtask events
-  editSubtask = output<Subtask | undefined>();
-  toggleSubtask = output<Subtask>();
-  deleteSubtask = output<Subtask>();
+  readonly editSubtask = output<Subtask | undefined>();
+  readonly toggleSubtask = output<Subtask>();
+  readonly deleteSubtask = output<Subtask>();
 
-  projectName = computed(() => {
+  // Computed properties
+  readonly projectName = computed(() => {
     return this.projects().find(
-      p => p.id === this.task().projectId
-    )?.name ?? 'Inbox';
+        project => project.id === this.task().projectId
+    )?.name ?? 'Unknown project';
   });
 
-  completedSubtasks = computed(() => {
+  readonly completedSubtasks = computed(() => {
     return this.task().subtasks.filter(
-      sub => sub.completed
+        subtask => subtask.completed
     ).length;
   });
 }

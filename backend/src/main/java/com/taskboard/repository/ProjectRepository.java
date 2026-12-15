@@ -1,5 +1,14 @@
 package com.taskboard.repository;
-import org.springframework.data.mongodb.repository.MongoRepository;
+
+import java.util.Optional;
+import java.util.UUID;
+
+import org.springframework.data.jpa.repository.JpaRepository;
 
 import com.taskboard.model.Project;
-public interface ProjectRepository extends MongoRepository<Project, String> {}
+
+public interface ProjectRepository extends JpaRepository<Project, UUID> {
+
+    Optional<Project> findByInboxTrue();
+
+}

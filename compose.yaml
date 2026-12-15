@@ -1,29 +1,33 @@
 services:
-  mongodb:
-    build: ./mongo
+  postgres:
+    image: postgres:17
     environment:
-      MONGO_INITDB_ROOT_USERNAME: taskboard-admin
-      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:-admin-local-only}
-      MONGO_INITDB_DATABASE: taskboard
-      TASKBOARD_DB_USER: taskboard
-      TASKBOARD_DB_PASSWORD: ${TASKBOARD_DB_PASSWORD:-taskboard-local}
+      POSTGRES_DB: taskboard
+      POSTGRES_USER: taskboard
+      POSTGRES_PASSWORD: ${TASKBOARD_DB_PASSWORD:-taskboard-local}
     volumes:
-      - taskboard-mongo-data:/data/db
+      - taskboard-postgres-data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5433:5432"
     healthcheck:
-      test: ["CMD-SHELL", "test \"$$(cat /proc/1/comm)\" = mongod && mongosh --quiet --host 127.0.0.1 --authenticationDatabase taskboard -u taskboard -p \"$$TASKBOARD_DB_PASSWORD\" taskboard --eval 'db.runCommand({ping:1}).ok' | grep -qx 1"]
+      test: ["CMD-SHELL", "pg_isready -U taskboard -d taskboard"]
       interval: 5s
       timeout: 5s
       retries: 30
       start_period: 15s
     restart: unless-stopped
+
   backend:
     build: ./backend
     environment:
-      MONGODB_URI: mongodb://taskboard:${TASKBOARD_DB_PASSWORD:-taskboard-local}@mongodb:27017/taskboard?authSource=taskboard
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/taskboard
+      SPRING_DATASOURCE_USERNAME: taskboard
+      SPRING_DATASOURCE_PASSWORD: ${TASKBOARD_DB_PASSWORD:-taskboard-local}
     depends_on:
-      mongodb:
+      postgres:
         condition: service_healthy
     restart: unless-stopped
+
   frontend:
     build: ./frontend
     ports:
@@ -31,5 +35,6 @@ services:
     depends_on:
       - backend
     restart: unless-stopped
+
 volumes:
-  taskboard-mongo-data:
+  taskboard-postgres-data:
