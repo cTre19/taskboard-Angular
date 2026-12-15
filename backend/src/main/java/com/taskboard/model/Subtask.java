@@ -1,28 +1,43 @@
-package com.taskboard;
+package com.taskboard.model;
 
 import java.time.Instant;
 import java.util.UUID;
 
-/**
- * A checklist item embedded in its parent task document.
- */
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+
+@Entity
+@Table(name = "subtasks")
 public class Subtask {
-    private String id;
+
+    @Id
+    @Column(nullable = false, updatable = false)
+    private UUID id;
+
+    @Column(nullable = false, length = 240)
     private String title;
+
+    @Column(nullable = false)
     private boolean completed;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
+
+    @Column(name = "completed_at")
     private Instant completedAt;
 
     protected Subtask() {
     }
 
     public Subtask(String title) {
-        this.id = UUID.randomUUID().toString();
+        this.id = UUID.randomUUID();
         this.title = title;
         this.createdAt = Instant.now();
     }
 
-    public String getId() {
+    public UUID getId() {
         return id;
     }
 
@@ -39,8 +54,14 @@ public class Subtask {
     }
 
     public void setCompleted(boolean completed) {
-        if (completed && !this.completed) this.completedAt = Instant.now();
-        if (!completed) this.completedAt = null;
+        if (completed && !this.completed) {
+            this.completedAt = Instant.now();
+        }
+
+        if (!completed) {
+            this.completedAt = null;
+        }
+
         this.completed = completed;
     }
 

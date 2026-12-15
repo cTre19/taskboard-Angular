@@ -74,17 +74,12 @@
 
           <div class="menu-label">MOVE TO</div>
 
-          <button [disabled]="task().projectId === null"
-                  (click)="moveTask.emit(null)">
-            Inbox
+          @for (project of projects(); track project.id) {
+
+          <button [disabled]="!canWrite() || task().projectId === project.id"
+                  (click)="moveTask.emit(project.id)">
+            {{ project.name }}
           </button>
-
-          @for (p of projects(); track p.id) {
-
-            <button [disabled]="task().projectId === p.id"
-                    (click)="moveTask.emit(p.id)">
-              {{ p.name }}
-            </button>
 
           }
 

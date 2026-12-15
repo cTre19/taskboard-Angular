@@ -1,40 +1,62 @@
 package com.taskboard.model;
 
 import java.time.Instant;
-import java.util.UUID;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
-import com.taskboard.Subtask;
-import org.springframework.data.annotation.Id;
-import org.springframework.data.mongodb.core.index.Indexed;
-import org.springframework.data.mongodb.core.mapping.Document;
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderColumn;
+import jakarta.persistence.Table;
 
-@Document(collection = "tasks")
+@Entity
+@Table(name = "tasks")
 public class TaskItem {
+
     @Id
-    private String id;
+    @Column(nullable = false, updatable = false)
+    private UUID id;
+
+    @Column(nullable = false, length = 240)
     private String title;
+
+    @Column(nullable = false, columnDefinition = "TEXT")
     private String notes = "";
+
+    @Column(nullable = false)
     private boolean completed;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
+
+    @Column(name = "completed_at")
     private Instant completedAt;
-    @Indexed
-    private String projectId;
+
+    @Column(name = "project_id", nullable = false)
+    private UUID projectId;
+
+    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)
+    @JoinColumn(name = "task_id", nullable = false)
+    @OrderColumn(name = "position")
     private List<Subtask> subtasks = new ArrayList<>();
 
     protected TaskItem() {
     }
 
-    public TaskItem(String title, String notes, String projectId) {
-        this.id = UUID.randomUUID().toString();
+    public TaskItem(String title, String notes, UUID projectId) {
+        this.id = UUID.randomUUID();
         this.createdAt = Instant.now();
         this.title = title;
-        this.notes = notes;
+        this.notes = notes == null ? "" : notes;
         this.projectId = projectId;
     }
 
-    public String getId() {
+    public UUID getId() {
         return id;
     }
 
@@ -51,7 +73,7 @@ public class TaskItem {
     }
 
     public void setNotes(String notes) {
-        this.notes = notes;
+        this.notes = notes == null ? "" : notes;
     }
 
     public boolean isCompleted() {
@@ -59,8 +81,14 @@ public class TaskItem {
     }
 
     public void setCompleted(boolean completed) {
-        if (completed && !this.completed) this.completedAt = Instant.now();
-        if (!completed) this.completedAt = null;
+        if (completed && !this.completed) {
+            this.completedAt = Instant.now();
+        }
+
+        if (!completed) {
+            this.completedAt = null;
+        }
+
         this.completed = completed;
     }
 
@@ -73,15 +101,14 @@ public class TaskItem {
     }
 
     public List<Subtask> getSubtasks() {
-        if (subtasks == null) subtasks = new ArrayList<>();
         return subtasks;
     }
 
-    public String getProjectId() {
+    public UUID getProjectId() {
         return projectId;
     }
 
-    public void setProjectId(String projectId) {
+    public void setProjectId(UUID projectId) {
         this.projectId = projectId;
     }
 }

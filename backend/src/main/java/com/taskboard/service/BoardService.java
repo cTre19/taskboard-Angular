@@ -1,18 +1,13 @@
 package com.taskboard.service;
 
-import static com.taskboard.BoardDtos.*;
+import java.util.UUID;
 
 import org.springframework.data.domain.Sort;
-import org.springframework.data.mongodb.core.MongoTemplate;
-import org.springframework.data.mongodb.core.query.Criteria;
-import org.springframework.data.mongodb.core.query.Query;
-import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.taskboard.BoardDtos;
-import com.taskboard.Subtask;
 import com.taskboard.BoardDtos.Board;
 import com.taskboard.BoardDtos.CompletionInput;
 import com.taskboard.BoardDtos.MoveInput;
@@ -24,131 +19,304 @@ import com.taskboard.BoardDtos.TaskEdit;
 import com.taskboard.BoardDtos.TaskInput;
 import com.taskboard.BoardDtos.TaskView;
 import com.taskboard.model.Project;
+import com.taskboard.model.Subtask;
 import com.taskboard.model.TaskItem;
 import com.taskboard.repository.ProjectRepository;
 import com.taskboard.repository.TaskRepository;
 
 @Service
+@Transactional
 public class BoardService {
+
     private final ProjectRepository projects;
     private final TaskRepository tasks;
-    private final MongoTemplate mongo;
 
-    public BoardService(ProjectRepository projects, TaskRepository tasks, MongoTemplate mongo) {
+    public BoardService(
+            ProjectRepository projects,
+            TaskRepository tasks
+    ) {
         this.projects = projects;
         this.tasks = tasks;
-        this.mongo = mongo;
     }
 
-    // Serialize board operations within this single backend instance. Standalone MongoDB
-    // does not provide multi-document transactions; see README before scaling replicas.
-    public synchronized Board board() {
+    // Board
+
+    @Transactional(readOnly = true)
+    public Board board() {
         return snapshot();
     }
 
     private Board snapshot() {
-        return new Board(projects.findAll(Sort.by("createdAt", "id")).stream().map(p -> new ProjectView(p.getId(), p.getName())).toList(), tasks.findAll(Sort.by(Sort.Direction.DESC, "createdAt", "id")).stream().map(t -> new TaskView(t.getId(), t.getTitle(), t.getNotes(), t.isCompleted(), t.getProjectId(), t.getCreatedAt(), t.getCompletedAt(), t.getSubtasks().stream().map(s -> new SubtaskView(s.getId(), s.getTitle(), s.isCompleted(), s.getCreatedAt(), s.getCompletedAt())).toList())).toList());
+        return new Board(
+                projects.findAll(
+                        Sort.by("createdAt", "id")
+                ).stream().map(this::projectView).toList(),
+
+                tasks.findAll(
+                        Sort.by(Sort.Direction.DESC, "createdAt", "id")
+                ).stream().map(this::taskView).toList()
+        );
     }
+
+    private ProjectView projectView(Project project) {
+        return new ProjectView(
+                project.getId().toString(),
+                project.getName(),
+                project.isInbox()
+        );
+    }
+
+    private TaskView taskView(TaskItem task) {
+        return new TaskView(
+                task.getId().toString(),
+                task.getTitle(),
+                task.getNotes(),
+                task.isCompleted(),
+                task.getProjectId().toString(),
+                task.getCreatedAt(),
+                task.getCompletedAt(),
+                task.getSubtasks()
+                        .stream()
+                        .map(this::subtaskView)
+                        .toList()
+        );
+    }
+
+    private SubtaskView subtaskView(Subtask subtask) {
+        return new SubtaskView(
+                subtask.getId().toString(),
+                subtask.getTitle(),
+                subtask.isCompleted(),
+                subtask.getCreatedAt(),
+                subtask.getCompletedAt()
+        );
+    }
+
+    // Projects
 
     private Project project(String id) {
-        return projects.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Project not found"));
+        return projects.findById(
+                parseId(id, "Project")
+        ).orElseThrow(() ->
+                new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Project not found"
+                )
+        );
     }
 
-    private String checkedProjectId(String id) {
-        return id == null ? null : project(id).getId();
+    private Project inbox() {
+        return projects.findByInboxTrue()
+                .orElseThrow(() ->
+                        new ResponseStatusException(
+                                HttpStatus.INTERNAL_SERVER_ERROR,
+                                "Inbox project not found"
+                        )
+                );
     }
+
+    private UUID checkedProjectId(String id) {
+        if (id == null || id.isBlank()) {
+            return inbox().getId();
+        }
+
+        return project(id).getId();
+    }
+
+    public Board createProject(ProjectInput input) {
+        projects.save(new Project(input.name().strip()));
+
+        return snapshot();
+    }
+
+    public Board renameProject(String id, ProjectInput input) {
+        Project project = project(id);
+
+        if (project.isInbox()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Inbox cannot be renamed"
+            );
+        }
+
+        project.setName(input.name().strip());
+
+        return snapshot();
+    }
+
+    public Board deleteProject(String id) {
+        Project project = project(id);
+
+        if (project.isInbox()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Inbox cannot be deleted"
+            );
+        }
+
+        UUID projectId = project.getId();
+        UUID inboxId = inbox().getId();
+
+        tasks.moveTasksToProject(projectId, inboxId);
+
+        projects.deleteById(projectId);
+
+        return snapshot();
+    }
+
+    // Tasks
 
     private TaskItem task(String id) {
-        return tasks.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Task not found"));
+        return tasks.findById(
+                parseId(id, "Task")
+        ).orElseThrow(() ->
+                new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Task not found"
+                )
+        );
     }
 
-    public synchronized Board createProject(ProjectInput input) {
-        projects.insert(new Project(input.name().strip()));
+    public Board createTask(TaskInput input) {
+        TaskItem task = new TaskItem(
+                input.title().strip(),
+                notes(input.notes()),
+                checkedProjectId(input.projectId())
+        );
+
+        tasks.save(task);
+
         return snapshot();
     }
 
-    public synchronized Board renameProject(String id, ProjectInput input) {
-        Project p = project(id);
-        p.setName(input.name().strip());
-        projects.save(p);
+    public Board editTask(String id, TaskEdit input) {
+        TaskItem task = task(id);
+
+        task.setTitle(input.title().strip());
+        task.setNotes(notes(input.notes()));
+
         return snapshot();
     }
 
-    public synchronized Board deleteProject(String id) {
-        Project p = project(id);
-        // Detach tasks first, so even a failed/interrupted folder deletion cannot delete tasks.
-        mongo.updateMulti(Query.query(Criteria.where("projectId").is(id)), new Update().set("projectId", null), TaskItem.class);
-        projects.delete(p);
+    public Board moveTask(String id, MoveInput input) {
+        TaskItem task = task(id);
+
+        task.setProjectId(checkedProjectId(input.projectId()));
+
         return snapshot();
     }
 
-    public synchronized Board createTask(TaskInput input) {
-        tasks.insert(new TaskItem(input.title().strip(), notes(input.notes()), checkedProjectId(input.projectId())));
+    public Board completeTask(String id, CompletionInput input) {
+        TaskItem task = task(id);
+
+        task.setCompleted(input.completed());
+
         return snapshot();
     }
 
-    public synchronized Board editTask(String id, TaskEdit input) {
-        TaskItem t = task(id);
-        t.setTitle(input.title().strip());
-        t.setNotes(notes(input.notes()));
-        tasks.save(t);
-        return snapshot();
-    }
-
-    public synchronized Board moveTask(String id, MoveInput input) {
-        TaskItem t = task(id);
-        t.setProjectId(checkedProjectId(input.projectId()));
-        tasks.save(t);
-        return snapshot();
-    }
-
-    public synchronized Board completeTask(String id, CompletionInput input) {
-        TaskItem t = task(id);
-        t.setCompleted(input.completed());
-        tasks.save(t);
-        return snapshot();
-    }
-
-    public synchronized Board deleteTask(String id) {
+    public Board deleteTask(String id) {
         tasks.delete(task(id));
+
         return snapshot();
     }
+
+    // Subtasks
 
     private Subtask subtask(TaskItem task, String subtaskId) {
-        return task.getSubtasks().stream().filter(s -> s.getId().equals(subtaskId)).findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Subtask not found"));
+        UUID id = parseId(subtaskId, "Subtask");
+
+        return task.getSubtasks()
+                .stream()
+                .filter(subtask -> subtask.getId().equals(id))
+                .findFirst()
+                .orElseThrow(() ->
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Subtask not found"
+                        )
+                );
     }
 
-    public synchronized Board createSubtask(String taskId, SubtaskInput input) {
-        TaskItem t = task(taskId);
-        if (t.getSubtasks().size() >= 200)
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A task can have at most 200 subtasks");
-        t.getSubtasks().add(new Subtask(input.title().strip()));
-        tasks.save(t);
+    public Board createSubtask(
+            String taskId,
+            SubtaskInput input
+    ) {
+        TaskItem task = task(taskId);
+
+        if (task.getSubtasks().size() >= 200) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "A task can have at most 200 subtasks"
+            );
+        }
+
+        task.getSubtasks().add(
+                new Subtask(input.title().strip())
+        );
+
         return snapshot();
     }
 
-    public synchronized Board editSubtask(String taskId, String subtaskId, SubtaskInput input) {
-        TaskItem t = task(taskId);
-        subtask(t, subtaskId).setTitle(input.title().strip());
-        tasks.save(t);
+    public Board editSubtask(
+            String taskId,
+            String subtaskId,
+            SubtaskInput input
+    ) {
+        TaskItem task = task(taskId);
+
+        subtask(task, subtaskId)
+                .setTitle(input.title().strip());
+
         return snapshot();
     }
 
-    public synchronized Board completeSubtask(String taskId, String subtaskId, CompletionInput input) {
-        TaskItem t = task(taskId);
-        subtask(t, subtaskId).setCompleted(input.completed());
-        tasks.save(t);
+    public Board completeSubtask(
+            String taskId,
+            String subtaskId,
+            CompletionInput input
+    ) {
+        TaskItem task = task(taskId);
+
+        subtask(task, subtaskId)
+                .setCompleted(input.completed());
+
         return snapshot();
     }
 
-    public synchronized Board deleteSubtask(String taskId, String subtaskId) {
-        TaskItem t = task(taskId);
-        t.getSubtasks().remove(subtask(t, subtaskId));
-        tasks.save(t);
+    public Board deleteSubtask(
+            String taskId,
+            String subtaskId
+    ) {
+        TaskItem task = task(taskId);
+
+        task.getSubtasks().remove(
+                subtask(task, subtaskId)
+        );
+
         return snapshot();
     }
+
+    // Utility methods
 
     private String notes(String notes) {
         return notes == null ? "" : notes.strip();
+    }
+
+    private UUID parseId(String id, String resource) {
+        if (id == null || id.isBlank()) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    resource + " not found"
+            );
+        }
+
+        try {
+            return UUID.fromString(id);
+        } catch (IllegalArgumentException exception) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    resource + " not found"
+            );
+        }
     }
 }

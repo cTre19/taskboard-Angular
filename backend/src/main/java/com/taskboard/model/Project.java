@@ -3,26 +3,39 @@ package com.taskboard.model;
 import java.time.Instant;
 import java.util.UUID;
 
-import org.springframework.data.annotation.Id;
-import org.springframework.data.mongodb.core.mapping.Document;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 
-@Document(collection = "projects")
+@Entity
+@Table(name = "projects")
 public class Project {
+
     @Id
-    private String id;
+    @Column(nullable = false, updatable = false)
+    private UUID id;
+
+    @Column(nullable = false, length = 100)
     private String name;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
+
+    @Column(name = "is_inbox", nullable = false)
+    private boolean inbox;
 
     protected Project() {
     }
 
     public Project(String name) {
-        this.id = UUID.randomUUID().toString();
+        this.id = UUID.randomUUID();
         this.name = name;
         this.createdAt = Instant.now();
+        this.inbox = false;
     }
 
-    public String getId() {
+    public UUID getId() {
         return id;
     }
 
@@ -36,5 +49,9 @@ public class Project {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public boolean isInbox() {
+        return inbox;
     }
 }

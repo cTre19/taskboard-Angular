@@ -1,6 +1,8 @@
 package com.taskboard;
 
-import jakarta.validation.constraints.*;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
 import java.util.List;
@@ -9,7 +11,7 @@ public final class BoardDtos {
     private BoardDtos() {
     }
 
-    public record ProjectView(String id, String name) {
+    public record ProjectView(String id, String name, boolean inbox) {
     }
 
     public record SubtaskView(String id, String title, boolean completed, Instant createdAt, Instant completedAt) {

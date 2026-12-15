@@ -1,295 +1,392 @@
 import { A11yModule } from '@angular/cdk/a11y';
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, signal, inject, HostListener, OnInit } from '@angular/core';
+import { Component, signal, inject, HostListener, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DragDropModule, CdkDragDrop } from '@angular/cdk/drag-drop';
-import { HttpErrorResponse } from '@angular/common/http';
-import { Observable, firstValueFrom, timeout } from 'rxjs';
-import { BoardApi, Board, Project, Task, Subtask } from './board-api';
-import { TaskComponent } from './task/task.component';
+
+import { BoardApiService } from './services/board-api.service';
+import { BoardStateService } from './services/board-state.service';
+import { PwaService } from './services/pwa.service';
 import { ThemeService } from './services/theme';
 
-type Scope = string;
-type Filter = 'all' | 'active' | 'completed';
-type Editor = { 
-  kind: 'task' | 'project' | 'subtask'; 
-  parentId?: string; 
-  id: string | null; 
-  title: string; 
-  notes: string; 
-  projectId: string | null 
-};
-interface InstallPrompt extends Event { 
-  prompt(): Promise<void>; 
-  userChoice: Promise<{ 
-    outcome: string 
-  }>; 
-}
-const CACHE = 'taskboard.snapshot.mongo.v1';
-function normalizeBoard(board: Board): Board {
-  return { ...board, tasks: board.tasks.map(t => ({ ...t, subtasks: Array.isArray(t.subtasks) ? t.subtasks : [] })) };
-}
-function cachedBoard(): Board {
-  try { 
-    const raw = JSON.parse(localStorage.getItem(CACHE) ?? 'null'); 
-    if (Array.isArray(raw?.projects) && Array.isArray(raw?.tasks)) 
-      return normalizeBoard(raw); 
-    } catch { /* storage may be unavailable */ }
-  return { 
-    projects: [], 
-    tasks: [] };
-}
+import { Editor } from './models/editor.model';
+import { Project } from './models/project.model';
+import { Task } from './models/task.model';
+import { Subtask } from './models/subtask.model';
+import { Scope } from './models/scope.model';
+
+import { TaskComponent } from './task/task.component';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [FormsModule, DragDropModule, NgTemplateOutlet, A11yModule, TaskComponent],
+  imports: [
+    FormsModule,
+    DragDropModule,
+    NgTemplateOutlet,
+    A11yModule,
+    TaskComponent
+  ],
   templateUrl: './app.component.html',
   styleUrl: './app.component.css'
 })
 export class AppComponent implements OnInit {
 
-  private api = inject(BoardApi);
-  readonly board = signal<Board>(cachedBoard());
-  readonly scope = signal<Scope>('all');
-  readonly filter = signal<Filter>('all');
-  readonly search = signal('');
-  readonly online = signal(navigator.onLine);
-  readonly reachable = signal(false);
-  readonly busy = signal(false);
-  readonly loading = signal(true);
-  readonly error = signal('');
-  readonly expanded = signal<ReadonlySet<string>>(new Set<string>());
-  readonly menu = signal<string | null>(null);
-  readonly installPrompt = signal<InstallPrompt | null>(null);
-  readonly canWrite = computed(() => this.online() && this.reachable() && !this.busy());
-  readonly selectedProject = computed(() => this.board().projects.find(p => p.id === this.scope()));
-  readonly heading = computed(() => this.scope() === 'all' ? 'All tasks' : this.scope() === 'inbox' ? 'Inbox' : this.selectedProject()?.name ?? 'Project');
-  readonly scoped = computed(() => this.board().tasks.filter(t => this.scope() === 'all' || t.projectId === (this.scope() === 'inbox' ? null : this.scope())));
-  readonly completedCount = computed(() => this.scoped().filter(t => t.completed).length);
-  readonly progress = computed(() => this.scoped().length ? Math.round(100 * this.completedCount() / this.scoped().length) : 0);
-  readonly visible = computed(() => {
-    const query = this.search().trim().toLowerCase();
-    return this.scoped().filter(t => (this.filter() === 'all' || t.completed === (this.filter() === 'completed')) && (!query || `${t.title} ${t.notes} ${t.subtasks.map(s => s.title).join(" ")}`.toLowerCase().includes(query)));
-  });
-  readonly activeTasks = computed(() => this.visible().filter(t => !t.completed));
-  readonly doneTasks = computed(() => this.visible().filter(t => t.completed));
-  readonly dropTargets = computed(() => ['inbox-drop', ...this.board().projects.map(p => `project-${p.id}`)]);
+  private readonly api = inject(BoardApiService);
+  private readonly state = inject(BoardStateService);
+  private readonly pwa = inject(PwaService);
+
   readonly themeService = inject(ThemeService);
+
+  // Shared board state
+
+  readonly board = this.state.board;
+  readonly scope = this.state.scope;
+  readonly filter = this.state.filter;
+  readonly search = this.state.search;
+
+  readonly online = this.state.online;
+  readonly reachable = this.state.reachable;
+  readonly busy = this.state.busy;
+  readonly loading = this.state.loading;
+  readonly error = this.state.error;
+  readonly canWrite = this.state.canWrite;
+
+  // Project state
+
+  readonly inbox = this.state.inbox;
+  readonly inboxId = this.state.inboxId;
+  readonly customProjects = this.state.customProjects;
+  readonly selectedProject = this.state.selectedProject;
+  readonly heading = this.state.heading;
+
+  // Task state
+
+  readonly scoped = this.state.scoped;
+  readonly completedCount = this.state.completedCount;
+  readonly progress = this.state.progress;
+  readonly visible = this.state.visible;
+  readonly activeTasks = this.state.activeTasks;
+  readonly doneTasks = this.state.doneTasks;
+  readonly dropTargets = this.state.dropTargets;
+  readonly expanded = this.state.expanded;
+
+  // Local UI state
+
+  readonly menu = signal<string | null>(null);
+  readonly installPrompt = this.pwa.installPrompt;
+
   editor: Editor | null = null;
 
-  ngOnInit() {
+  ngOnInit(): void {
     void this.refresh();
   }
 
-  @HostListener('window:online') onOnline() {
-    this.online.set(true); 
-    void this.refresh(); 
-  }
-  @HostListener('window:offline') onOffline() { 
-    this.online.set(false); 
-    this.reachable.set(false); 
-  }
-  @HostListener('window:beforeinstallprompt', ['$event']) onInstallPrompt(e: Event) { 
-    e.preventDefault(); 
-    this.installPrompt.set(e as InstallPrompt); 
-  }
-  @HostListener('window:appinstalled') onInstalled() { 
-    this.installPrompt.set(null); 
-  }
-  @HostListener('document:keydown.escape') escape() { 
-    this.menu.set(null); 
-    if (!this.busy()) {
-      this.editor = null; 
-    }
-  }
-  @HostListener('document:click', ['$event']) closeOutside(e: MouseEvent) { 
-    if (!(e.target instanceof Element) || !e.target.closest('.task-options')) {
-      this.menu.set(null); 
-    }
+  // Browser events
+
+  @HostListener('window:online')
+  onOnline(): void {
+    this.state.setOnline(true);
   }
 
-  async install() { 
-    const prompt = this.installPrompt(); 
-    if (prompt) { 
-      try { 
-        await prompt.prompt(); 
-        await prompt.userChoice; 
-      } catch { 
-        this.error.set('Use your browser menu to install Taskboard.'); 
-      } finally { 
-        this.installPrompt.set(null); 
-      } 
-    } 
+  @HostListener('window:offline')
+  onOffline(): void {
+    this.state.setOnline(false);
   }
 
-  private accept(board: Board) {
-    board = normalizeBoard(board);
-    this.board.set(board);
-    this.expanded.update(ids => new Set([...ids].filter(id => board.tasks.some(t => t.id === id)))); 
-    this.reachable.set(true);
-    if (this.scope() !== 'all' && this.scope() !== 'inbox' && !board.projects.some(p => p.id === this.scope())) {
-      this.scope.set('inbox');
-    }
-    try { 
-      localStorage.setItem(CACHE, JSON.stringify(board)); 
-    } catch { /* online use still works */ }
+  @HostListener('window:beforeinstallprompt', ['$event'])
+  onInstallPrompt(event: Event): void {
+    this.pwa.registerPrompt(event);
   }
 
-  async refresh() {
-    if (this.busy()) 
-      return;
-    this.busy.set(true); 
-    this.error.set('');
-    try { 
-      if (navigator.onLine) 
-        this.accept(await firstValueFrom(this.api.board())); 
-      else 
-        this.reachable.set(false); }
-    catch { 
-      this.reachable.set(false); 
-      this.error.set('Cannot reach the server. Showing the last saved board, if available.'); 
-    }
-    finally { 
-      this.loading.set(false); 
-      this.busy.set(false); 
-    }
+  @HostListener('window:appinstalled')
+  onInstalled(): void {
+    this.pwa.clearPrompt();
   }
 
-  private async change(request: () => Observable<Board>): Promise<boolean> {
-    if (!this.canWrite()) 
-      return false;
-    this.busy.set(true); 
-    this.error.set('');
-    try { 
-      this.accept(await firstValueFrom(request().pipe(timeout(10000)))); 
-      return true; 
-    }
-    catch (e) {
-      if (!(e instanceof HttpErrorResponse) || e.status === 0 || e.status >= 500) {
-        this.reachable.set(false); 
-        this.error.set('Save could not be confirmed. Reconnect and refresh before retrying.');
-      } else 
-        this.error.set(e.error?.message ?? 'The request could not be saved.');
-      return false;
-    } finally { 
-      this.busy.set(false); 
-    }
-  }
-
-  select(scope: Scope) { 
-    this.scope.set(scope); 
-    this.filter.set('all'); 
-    this.search.set(''); 
-    this.menu.set(null); 
-  }
-
-  count(projectId: string | null) { 
-    return this.board().tasks.filter(t => t.projectId === projectId && !t.completed).length; 
-  }
-
-  projectName(id: string | null) { 
-    return id === null ? 'Inbox' : this.board().projects.find(p => p.id === id)?.name ?? 'Project'; 
-  }
-
-  openTask(task?: Task) { 
-    if (!this.canWrite()) 
-      return; 
-    this.menu.set(null); 
-    this.editor = { 
-      kind: 'task', 
-      id: task?.id ?? null, 
-      title: task?.title ?? '', 
-      notes: task?.notes ?? '', 
-      projectId: task ? task.projectId : this.selectedProject()?.id ?? null 
-    }; 
-  }
-
-  openProject(project?: Project) { 
-    if (!this.canWrite()) 
-      return; 
-    this.editor = { 
-      kind: 'project', 
-      id: project?.id ?? null, 
-      title: project?.name ?? '', 
-      notes: '', 
-      projectId: null 
-    }; 
-  }
-
-  toggleExpanded(id: string) {
-    this.expanded.update(ids => { 
-      const next = new Set(ids); 
-      if (next.has(id)) 
-        next.delete(id); 
-      else 
-        next.add(id); 
-      return next; 
-    });
-  }
-
-  subtaskCount(task: Task) { 
-    return task.subtasks.filter(s => s.completed).length; 
-  }
-
-  openSubtask(task: Task, subtask?: Subtask) {
-    if (!this.canWrite()) 
-      return;
+  @HostListener('document:keydown.escape')
+  escape(): void {
     this.menu.set(null);
-    this.expanded.update(ids => new Set([...ids, task.id]));
-    this.editor = { 
-      kind: 'subtask', 
-      parentId: task.id, 
-      id: subtask?.id ?? null, 
-      title: subtask?.title ?? '', 
-      notes: '', 
-      projectId: null };
-  }
 
-  async toggleSubtask(task: Task, subtask: Subtask) { 
-    await this.change(() => this.api.completeSubtask(task.id, subtask.id, !subtask.completed)); 
-  }
-
-  async deleteSubtask(task: Task, subtask: Subtask) {
-    if (this.canWrite() && confirm(`Permanently delete subtask “${subtask.title}”?`)) 
-      await this.change(() => this.api.deleteSubtask(task.id, subtask.id));
-  }
-
-  async saveEditor() {
-    const e = this.editor; if (!e || !e.title.trim()) return;
-    const title = e.title.trim();
-    const saved = await this.change(() => e.kind === 'subtask' ? (e.id === null ? this.api.createSubtask(e.parentId!, title) 
-      : this.api.editSubtask(e.parentId!, e.id, title)) : e.kind === 'project' ? 
-      (e.id === null ? this.api.createProject(title) : this.api.renameProject(e.id, title)) : 
-      (e.id === null ? this.api.createTask(title, e.notes, e.projectId) : this.api.editTask(e.id, title, e.notes)));
-    if (saved) 
+    if (!this.busy()) {
       this.editor = null;
+    }
   }
 
-  async toggle(task: Task) { 
-    this.menu.set(null); 
-    await this.change(() => this.api.completeTask(task.id, !task.completed)); 
+  @HostListener('document:click', ['$event'])
+  closeOutside(event: MouseEvent): void {
+    if (
+        !(event.target instanceof Element) ||
+        !event.target.closest('.task-options')
+    ) {
+      this.menu.set(null);
+    }
   }
 
-  async move(task: Task, projectId: string | null) { 
-    this.menu.set(null); 
-    if (task.projectId !== projectId) 
-      await this.change(() => this.api.moveTask(task.id, projectId)); 
+  // Board actions
+
+  async refresh(): Promise<void> {
+    await this.state.refresh();
   }
 
-  drop(event: CdkDragDrop<unknown, unknown, Task>, projectId: string | null) { 
-    if (event.previousContainer !== event.container && event.isPointerOverContainer) 
-      void this.move(event.item.data, projectId); 
+  select(scope: Scope): void {
+    this.state.select(scope);
+    this.menu.set(null);
   }
 
-  async deleteTask(task: Task) { 
-    this.menu.set(null); 
-    if (this.canWrite() && confirm(`Permanently delete “${task.title}”${task.subtasks.length ? " and all its subtasks" : ""}?`)) 
-      await this.change(() => this.api.deleteTask(task.id)); 
+  count(projectId: string | null): number {
+    return this.state.count(projectId);
   }
 
-  async deleteProject(project: Project) { 
-    if (this.canWrite() && confirm(`Delete “${project.name}”? Its tasks will move to the inbox.`)) 
-      await this.change(() => this.api.deleteProject(project.id)); 
+  projectName(id: string | null): string {
+    return this.state.projectName(id);
+  }
+
+  // PWA installation
+
+  async install(): Promise<void> {
+    try {
+      await this.pwa.install();
+    } catch {
+      this.error.set(
+          'Use your browser menu to install Taskboard.'
+      );
+    }
+  }
+
+  // Editors
+
+  openTask(task?: Task): void {
+    if (!this.canWrite()) {
+      return;
+    }
+
+    this.menu.set(null);
+
+    this.editor = {
+      kind: 'task',
+      id: task?.id ?? null,
+      title: task?.title ?? '',
+      notes: task?.notes ?? '',
+      projectId: task?.projectId
+          ?? this.selectedProject()?.id
+          ?? this.inboxId()
+    };
+  }
+
+  openProject(project?: Project): void {
+    if (!this.canWrite() || project?.inbox) {
+      return;
+    }
+
+    this.editor = {
+      kind: 'project',
+      id: project?.id ?? null,
+      title: project?.name ?? '',
+      notes: '',
+      projectId: null
+    };
+  }
+
+  openSubtask(task: Task, subtask?: Subtask): void {
+    if (!this.canWrite()) {
+      return;
+    }
+
+    this.menu.set(null);
+    this.state.expand(task.id);
+
+    this.editor = {
+      kind: 'subtask',
+      parentId: task.id,
+      id: subtask?.id ?? null,
+      title: subtask?.title ?? '',
+      notes: '',
+      projectId: null
+    };
+  }
+
+  async saveEditor(): Promise<void> {
+    const editor = this.editor;
+
+    if (!editor || !editor.title.trim()) {
+      return;
+    }
+
+    editor.title = editor.title.trim();
+
+    let saved: boolean;
+
+    switch (editor.kind) {
+      case 'project':
+        saved = await this.saveProject(editor);
+        break;
+
+      case 'task':
+        saved = await this.saveTask(editor);
+        break;
+
+      case 'subtask':
+        saved = await this.saveSubtask(editor);
+        break;
+    }
+
+    if (saved) {
+      this.editor = null;
+    }
+  }
+
+  private async saveProject(editor: Editor): Promise<boolean> {
+    if (editor.id === null) {
+      return this.state.change(() =>
+          this.api.createProject(editor.title)
+      );
+    }
+
+    const id = editor.id;
+
+    return this.state.change(() =>
+        this.api.renameProject(id, editor.title)
+    );
+  }
+
+  private async saveTask(editor: Editor): Promise<boolean> {
+    if (editor.id === null) {
+      return this.state.change(() =>
+          this.api.createTask(editor.title, editor.notes, editor.projectId)
+      );
+    }
+
+    const id = editor.id;
+
+    return this.state.change(() =>
+        this.api.editTask(id, editor.title, editor.notes)
+    );
+  }
+
+  private async saveSubtask(editor: Editor): Promise<boolean> {
+    const parentId = editor.parentId;
+
+    if (!parentId) {
+      this.error.set('Parent task could not be identified.');
+      return false;
+    }
+
+    if (editor.id === null) {
+      return this.state.change(() =>
+          this.api.createSubtask(parentId, editor.title)
+      );
+    }
+
+    const id = editor.id;
+
+    return this.state.change(() =>
+        this.api.editSubtask(parentId, id, editor.title)
+    );
+  }
+
+  // Task actions
+
+  async toggle(task: Task): Promise<void> {
+    this.menu.set(null);
+
+    await this.state.change(() =>
+        this.api.completeTask(task.id, !task.completed)
+    );
+  }
+
+  async move(task: Task, projectId: string | null): Promise<void> {
+    this.menu.set(null);
+
+    const targetId = projectId ?? this.inboxId();
+
+    if (!targetId || task.projectId === targetId) {
+      return;
+    }
+
+    await this.state.change(() =>
+        this.api.moveTask(task.id, targetId)
+    );
+  }
+
+  drop(event: CdkDragDrop<unknown, unknown, Task>, projectId: string | null): void {
+    if (
+        event.previousContainer !== event.container &&
+        event.isPointerOverContainer
+    ) {
+      void this.move(event.item.data, projectId);
+    }
+  }
+
+  async deleteTask(task: Task): Promise<void> {
+    this.menu.set(null);
+
+    if (!this.canWrite()) {
+      return;
+    }
+
+    const suffix = task.subtasks.length
+        ? ' and all its subtasks'
+        : '';
+
+    const confirmed = confirm(
+        `Permanently delete "${task.title}"${suffix}?`
+    );
+
+    if (confirmed) {
+      await this.state.change(() =>
+          this.api.deleteTask(task.id)
+      );
+    }
+  }
+
+  // Subtask actions
+
+  toggleExpanded(id: string): void {
+    this.state.toggleExpanded(id);
+  }
+
+  subtaskCount(task: Task): number {
+    return this.state.subtaskCount(task);
+  }
+
+  async toggleSubtask(task: Task, subtask: Subtask): Promise<void> {
+    await this.state.change(() =>
+        this.api.completeSubtask(task.id, subtask.id, !subtask.completed)
+    );
+  }
+
+  async deleteSubtask(task: Task, subtask: Subtask): Promise<void> {
+    if (!this.canWrite()) {
+      return;
+    }
+
+    const confirmed = confirm(
+        `Permanently delete subtask "${subtask.title}"?`
+    );
+
+    if (confirmed) {
+      await this.state.change(() =>
+          this.api.deleteSubtask(task.id, subtask.id)
+      );
+    }
+  }
+
+  // Project actions
+
+  async deleteProject(project: Project): Promise<void> {
+    if (!this.canWrite() || project.inbox) {
+      return;
+    }
+
+    const confirmed = confirm(
+        `Delete "${project.name}"? Its tasks will move to Inbox.`
+    );
+
+    if (confirmed) {
+      await this.state.change(() =>
+          this.api.deleteProject(project.id)
+      );
+    }
   }
 }
